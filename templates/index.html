@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library Booking Agent</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">LB</span><span><strong>Library Booking Agent</strong><small>LPU · Central Library</small></span></a>
+    <span class="local-badge"><i></i> Local agent</span>
+  </header>
+  <main>
+    <section class="hero">
+      <div><div class="eyebrow">SMART ROOM BOOKING</div><h1>Your next study session,<br><em>sorted.</em></h1><p>Describe your booking in plain English. Review the plan, prepare the LPU form, and confirm only after checking the preview.</p></div>
+      <div class="hero-art" aria-hidden="true"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="book-stack"><span></span><span></span><span></span><b>LIBRARY<br>SESSION</b></div><div class="spark">✦</div></div>
+    </section>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="alerts">{% for category, message in messages %}<div class="alert {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+    <div class="layout">
+      <section class="panel request-panel">
+        <div class="panel-heading"><div><span class="step">01</span><h2>Booking request</h2></div><span class="ai-pill">✦ Gemini AI</span></div>
+        <p class="muted">Tell the agent when you need the room and who will attend.</p>
+        <form method="post" action="{{ url_for('parse_request') }}">
+          <label for="booking_text">Describe your booking</label>
+          <textarea id="booking_text" name="booking_text" rows="5" placeholder="Book room 4D3 on 26 October 2026 from 8 AM to 9 AM for 3 people. VIDs: 12345678, 12345679, 12345680" required></textarea>
+          <div class="hint">Include date, start/end time, number of students, and VIDs. You can mention a room such as 4D1, 4D2, or 4D3.</div>
+          <button class="btn btn-primary full" type="submit">Analyze request <span>→</span></button>
+        </form>
+        <div class="how"><div class="how-icon">✓</div><div><strong>You stay in control</strong><p>The agent does not bypass CAPTCHA. You log in to LPU yourself and review the booking before final confirmation.</p></div></div>
+      </section>
+      <section class="panel plan-panel">
+        <div class="panel-heading"><div><span class="step">02</span><h2>Booking plan</h2></div><span class="status-pill {{ state.stage }}">{{ state.stage|replace('_',' ')|title }}</span></div>
+        {% if state.plan %}
+          {% set plan = state.plan %}
+          <div class="plan-summary"><div class="room-icon">▤</div><div><strong>{{ plan.room or '4D3: Discussion Room 3' }}</strong><small>{{ plan.location or 'Central Library' }} · {{ plan.room_type or 'Discussion Room' }}</small></div></div>
+          {% if plan.needs_clarification %}<div class="warning">{{ plan.clarification or 'More details are needed.' }}</div>{% endif %}
+          <form method="post" action="{{ url_for('prepare_booking') }}" class="details-form">
+            <div class="field-grid"><div><label for="date">Booking date</label><input id="date" name="date" type="date" value="{{ plan.date or '' }}" required></div><div><label for="seat_count">Students / seats</label><input id="seat_count" name="seat_count" type="number" min="1" max="12" value="{{ plan.seat_count or 1 }}" required></div><div><label for="from_time">From</label><input id="from_time" name="from_time" type="time" value="{{ plan.from_time or '' }}" required></div><div><label for="to_time">Until</label><input id="to_time" name="to_time" type="time" value="{{ plan.to_time or '' }}" required></div></div>
+            <label for="room">Room</label><select id="room" name="room"><option value="4D1: Discussion Room 1" {% if (plan.room or '').startswith('4D1') %}selected{% endif %}>4D1 · Discussion Room 1</option><option value="4D2: Discussion Room 2" {% if (plan.room or '').startswith('4D2') %}selected{% endif %}>4D2 · Discussion Room 2</option><option value="4D3: Discussion Room 3" {% if not plan.room or (plan.room or '').startswith('4D3') %}selected{% endif %}>4D3 · Discussion Room 3</option></select>
+            <label for="vids">Student VIDs <span class="label-note">comma-separated</span></label><textarea id="vids" name="vids" rows="2" required>{{ (plan.vids or [])|join(', ') }}</textarea>
+            <div class="note">Please verify every field. Preparing will fill the form in your logged-in Chrome session and stop at the LPU preview.</div>
+            <button class="btn btn-primary full" type="submit" {% if plan.needs_clarification %}disabled{% endif %}>Prepare booking in Chrome <span>→</span></button>
+          </form>
+          {% if state.stage == 'prepared' %}<div class="confirm-box"><div class="confirm-title"><span>03</span><strong>Ready for final confirmation</strong></div><p>Check the LPU preview in Chrome first. Confirm only if the room, time, seats, and VIDs are correct.</p><form method="post" action="{{ url_for('confirm_booking') }}"><label class="checkline"><input type="checkbox" name="confirm_check" value="yes" required><span>I reviewed the LPU preview and want to click the final confirmation button.</span></label><button class="btn btn-dark full" type="submit">Confirm booking on LPU <span>✓</span></button></form></div>{% endif %}
+        {% else %}
+          <div class="empty-state"><div class="empty-illustration"><span>▤</span><i>✦</i></div><h3>Your plan will appear here</h3><p>Submit a request on the left. The agent will extract the date, time, room, and student details for you to review.</p><div class="mini-steps"><span><b>1</b> Describe</span><span><b>2</b> Review</span><span><b>3</b> Confirm</span></div></div>
+        {% endif %}
+        {% if state.last_message %}<div class="agent-message"><span class="message-dot"></span><span>{{ state.last_message }}</span></div>{% endif %}
+        {% if state.plan %}<form method="post" action="{{ url_for('reset') }}" class="reset-form"><button class="btn btn-quiet" type="submit">Clear current plan</button></form>{% endif %}
+      </section>
+    </div>
+    <section class="panel history-panel"><div class="panel-heading"><div><span class="step">↻</span><h2>Recent activity</h2></div><span class="muted small">Saved on this computer</span></div>
+      {% if history %}<div class="history-table-wrap"><table><thead><tr><th>When</th><th>Date</th><th>Time</th><th>Room</th><th>Status</th></tr></thead><tbody>{% for row in history %}<tr><td>{{ row['created_at'][:16].replace('T',' ') }}</td><td>{{ row['booking_date'] or '—' }}</td><td>{{ row['from_time'] or '—' }}–{{ row['to_time'] or '—' }}</td><td>{{ row['room'] or '—' }}</td><td><span class="history-status">{{ row['status'] }}</span></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted empty-history">No activity yet. Your attempts will appear here.</p>{% endif %}
+    </section>
+    <footer><span>Library Booking Agent</span><span>Automation with a human final check · Not affiliated with LPU</span></footer>
+  </main>
+</div>
+</body></html>
